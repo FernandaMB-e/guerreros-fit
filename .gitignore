@@ -33,3 +33,11 @@ __pycache__/
 .env
 *.db
 backend/uploads/
+
+
+# Archivos generados al compilar
+/build/
+/dist/
+
+# Interfaz Angular compilada para distribución
+/backend/app/static/
