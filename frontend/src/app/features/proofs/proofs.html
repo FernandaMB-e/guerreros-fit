@@ -20,11 +20,16 @@
 
 <div class="toolbar">
   <p class="muted">
-    Sube aquí los comprobantes que te envían los clientes y revísalos. El sistema no procesa pagos.
+    Sube aquí los comprobantes que te envían los clientes o registra pagos en efectivo. El sistema no procesa pagos.
   </p>
-  <button type="button" class="btn btn-secondary" [disabled]="uploading()" (click)="file.click()">
-    {{ uploading() ? 'Subiendo…' : 'Subir comprobante' }}
-  </button>
+  <div class="toolbar-actions">
+    <button type="button" class="btn" [disabled]="uploading()" (click)="registerCash()">
+      {{ uploading() ? 'Registrando…' : '+ Pago en efectivo' }}
+    </button>
+    <button type="button" class="btn btn-secondary" [disabled]="uploading()" (click)="file.click()">
+      {{ uploading() ? 'Subiendo…' : 'Subir comprobante' }}
+    </button>
+  </div>
   <input #file type="file" accept="image/*" hidden (change)="onFile($event)" />
 </div>
 @if (uploadError()) {

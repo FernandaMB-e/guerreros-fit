@@ -1,4 +1,5 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { forkJoin } from 'rxjs';
 
 import { Plan, Proof, ProofCounts, ProofStatus } from '../../core/models/models';
 import { BadgesService } from '../../core/services/badges.service';
@@ -34,8 +35,36 @@ export class Proofs {
   protected viewing = signal<Proof | null>(null);
 
   constructor() {
-    this.api.plans().subscribe((plans) => this.plans.set(plans));
+    this.loadPlans();
     this.reload();
+  }
+
+  private loadPlans() {
+    this.api.plans().subscribe((plans) => {
+      const missing: { name: string; days: number }[] = [];
+      if (!plans.some((p) => p.name.toLowerCase() === 'curso semanal')) {
+        missing.push({ name: 'Curso semanal', days: 7 });
+      }
+      if (!plans.some((p) => p.name.toLowerCase() === 'por día')) {
+        missing.push({ name: 'Por día', days: 1 });
+      }
+
+      if (missing.length === 0) {
+        this.plans.set([...plans].sort((a, b) => b.duration_days - a.duration_days));
+        return;
+      }
+
+      forkJoin(missing.map((m) => this.api.createPlan(m.name, m.days))).subscribe({
+        next: () => {
+          this.api.plans().subscribe((updated) => {
+            this.plans.set([...updated].sort((a, b) => b.duration_days - a.duration_days));
+          });
+        },
+        error: () => {
+          this.plans.set([...plans].sort((a, b) => b.duration_days - a.duration_days));
+        },
+      });
+    });
   }
 
   protected select(status: ProofStatus) {
@@ -77,6 +106,24 @@ export class Proofs {
       default:
         return 'Todavía no hay comprobantes rechazados.';
     }
+  }
+
+  protected registerCash() {
+    if (this.uploading()) return;
+
+    this.uploading.set(true);
+    this.uploadError.set('');
+    this.api.uploadCashReceipt().subscribe({
+      next: () => {
+        this.uploading.set(false);
+        this.status.set('pending');
+        this.reload();
+      },
+      error: (err) => {
+        this.uploading.set(false);
+        this.uploadError.set(apiError(err));
+      },
+    });
   }
 
   protected onFile(event: Event) {

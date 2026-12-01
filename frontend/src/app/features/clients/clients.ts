@@ -3,7 +3,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ClientDetail, Discipline, ScheduleBrief, ScheduleDetail } from '../../core/models/models';
+import { ClientDetail, Discipline, Plan, ScheduleBrief, ScheduleDetail } from '../../core/models/models';
 import { Avatar } from '../../shared/avatar';
 import { forkJoin, Observable, switchMap } from 'rxjs';
 
@@ -28,21 +28,23 @@ export class Clients implements OnInit {
 
   clientsList = signal<any[]>([]);
   schedulesList = signal<ScheduleBrief[]>([]);
+  plansList = signal<Plan[]>([]);
   searchTerm = signal('');
 
   clientName = signal('NUEVO CLIENTE');
   clientInitials = signal('NC');
-  selectedPlan = signal<'Mensual' | '15 días'>('Mensual');
+  selectedPlan = signal<Plan | null>(null);
+  isCashPayment = signal(false);
 
   existingClient = signal<ClientDetail | null>(null);
   photoFile = signal<File | null>(null);
   photoPreview = signal<string | null>(null);
   proofFile = signal<File | null>(null);
 
-  // NUEVO: filtro que llega desde el Inicio (/clientes?membership=vencida o por_vencer)
+  // Filtro que llega desde el Inicio (/clientes?membership=vencida o por_vencer)
   membershipFilter = signal<string | null>(null);
 
-  // NUEVO: texto que se muestra en la etiqueta del filtro activo
+  // Texto que se muestra en la etiqueta del filtro activo
   membershipFilterLabel = computed(() => {
     switch (this.membershipFilter()) {
       case 'vencida':
@@ -67,19 +69,16 @@ export class Clients implements OnInit {
   });
 
   nuevaVigencia = computed(() => {
+    const plan = this.selectedPlan();
+    if (!plan) return '';
     const start = new Date();
     const end = new Date();
-    if (this.selectedPlan() === 'Mensual') {
-      end.setDate(start.getDate() + 30);
-    } else {
-      end.setDate(start.getDate() + 15);
-    }
+    end.setDate(start.getDate() + plan.duration_days);
     const startStr = this.datePipe.transform(start, 'dd MMM');
     const endStr = this.datePipe.transform(end, 'dd MMM');
     return `${startStr} - ${endStr}`;
   });
 
-  // NUEVO: ahora aplica el filtro de membresía además del buscador
   filteredClients = computed(() => {
     const term = this.searchTerm().toLowerCase().trim();
     const status = this.membershipFilter();
@@ -94,12 +93,13 @@ export class Clients implements OnInit {
     });
   });
 
-  // Horarios disponibles para la disciplina elegida en el formulario
   schedulesFor(discipline: Discipline): ScheduleBrief[] {
     return this.schedulesList().filter((s) => s.discipline === discipline);
   }
 
   ngOnInit() {
+    this.loadPlans();
+
     // Carga los horarios para el selector de hora del formulario de alta
     this.http.get<ScheduleBrief[]>('/api/schedules').subscribe({
       next: (data) => this.schedulesList.set(data),
@@ -111,8 +111,6 @@ export class Clients implements OnInit {
       this.form.controls.schedule_id.setValue(null)
     );
 
-    // NUEVO: lee el filtro de la dirección. Se actualiza también cuando solo cambia
-    // la parte de "?membership=..." sin cambiar de pantalla (por ejemplo, al quitar el filtro)
     this.route.queryParamMap.subscribe((q) => this.membershipFilter.set(q.get('membership')));
 
     this.route.paramMap.subscribe((params) => {
@@ -145,11 +143,53 @@ export class Clients implements OnInit {
     });
   }
 
+  private loadPlans() {
+    this.http.get<Plan[]>('/api/plans').subscribe({
+      next: (plans) => {
+        const missing: { name: string; days: number }[] = [];
+        if (!plans.some((p) => p.name.toLowerCase() === 'curso semanal')) {
+          missing.push({ name: 'Curso semanal', days: 7 });
+        }
+        if (!plans.some((p) => p.name.toLowerCase() === 'por día')) {
+          missing.push({ name: 'Por día', days: 1 });
+        }
+
+        if (missing.length === 0) {
+          const sorted = [...plans].sort((a, b) => b.duration_days - a.duration_days);
+          this.plansList.set(sorted);
+          if (!this.selectedPlan() && sorted.length > 0) {
+            this.selectedPlan.set(sorted[0]);
+          }
+          return;
+        }
+
+        forkJoin(
+          missing.map((m) =>
+            this.http.post<Plan>('/api/plans', {
+              name: m.name,
+              duration_days: m.days,
+              price: 0,
+              is_active: true,
+            })
+          )
+        ).subscribe({
+          next: () => this.loadPlans(),
+          error: () => {
+            const sorted = [...plans].sort((a, b) => b.duration_days - a.duration_days);
+            this.plansList.set(sorted);
+            if (!this.selectedPlan() && sorted.length > 0) {
+              this.selectedPlan.set(sorted[0]);
+            }
+          },
+        });
+      },
+      error: (err) => console.error('Error al cargar planes:', err),
+    });
+  }
+
   loadAllClients() {
-    // Consultamos los clientes y los horarios simultáneamente para obtener los detalles de inscripción
     this.http.get<any[]>('/api/schedules').subscribe({
       next: (schedulesList) => {
-        // Pedimos los detalles completos de cada horario activo en paralelo
         const scheduleRequests = schedulesList.map((s) =>
           this.http.get<ScheduleDetail>(`/api/schedules/${s.id}`)
         );
@@ -159,7 +199,6 @@ export class Clients implements OnInit {
           schedulesDetails: scheduleRequests.length > 0 ? forkJoin(scheduleRequests) : forkJoin([])
         }).subscribe({
           next: ({ clients, schedulesDetails }) => {
-            // Mapeo dinámico: asociamos el ID de cada cliente con la disciplina correspondiente
             const clientDisciplineMap = new Map<number, string>();
 
             schedulesDetails.forEach((sch) => {
@@ -182,7 +221,6 @@ export class Clients implements OnInit {
         });
       },
       error: () => {
-        // Fallback simple si la consulta de horarios falla
         this.http.get<any[]>('/api/clients').subscribe((data) => this.clientsList.set(data));
       }
     });
@@ -195,6 +233,8 @@ export class Clients implements OnInit {
         const name = this.getClientDisplayName(data);
         this.clientName.set(name);
         this.photoPreview.set(data.photo_url);
+        this.proofFile.set(null);
+        this.isCashPayment.set(false);
         const f = (data.first_name || '')[0] || '';
         const l = (data.last_name || '')[0] || '';
         this.clientInitials.set((f + l).toUpperCase() || 'CL');
@@ -210,11 +250,27 @@ export class Clients implements OnInit {
     this.photoFile.set(null);
     this.photoPreview.set(null);
     this.proofFile.set(null);
+    this.isCashPayment.set(false);
+    if (this.plansList().length > 0) {
+      this.selectedPlan.set(this.plansList()[0]);
+    }
     this.form.reset({ discipline: 'crossfit', schedule_id: null });
   }
 
-  selectPlan(plan: 'Mensual' | '15 días') {
+  selectPlan(plan: Plan) {
     this.selectedPlan.set(plan);
+    // Por día generalmente se paga en efectivo, así que lo marca automáticamente
+    if (plan.duration_days === 1) {
+      this.isCashPayment.set(true);
+      this.proofFile.set(null);
+    }
+  }
+
+  toggleCashPayment(checked: boolean) {
+    this.isCashPayment.set(checked);
+    if (checked) {
+      this.proofFile.set(null);
+    }
   }
 
   onFileSelected(event: any, type: 'photo' | 'proof') {
@@ -300,13 +356,13 @@ export class Clients implements OnInit {
     return 'tag-gray';
   }
 
-  // Crea la suscripción de verdad. El comprobante subido a mano por la administradora
-  // se aprueba de inmediato; si no hay comprobante, se renueva directo el plan.
+  // Si es pago en efectivo o no hay comprobante adjunto, renueva directo en /subscriptions/renew
   private activateSubscription(clientId: number): Observable<unknown> {
-    const planId = this.selectedPlan() === 'Mensual' ? 1 : 2;
+    const plan = this.selectedPlan();
+    const planId = plan ? plan.id : 1;
     const proof = this.proofFile();
 
-    if (!proof) {
+    if (this.isCashPayment() || !proof) {
       return this.http.post(`/api/clients/${clientId}/subscriptions/renew`, { plan_id: planId });
     }
 
@@ -324,7 +380,6 @@ export class Clients implements OnInit {
       if (this.form.invalid) return;
       const val = this.form.getRawValue();
 
-      // Se inscribe al cliente en el horario (hora) que eligió en el formulario
       const clientData = {
         first_name: val.first_name,
         last_name: val.last_name,
@@ -342,7 +397,6 @@ export class Clients implements OnInit {
             tasks.push(this.http.post(`/api/clients/${created.id}/photo`, fdPhoto));
           }
 
-          // Activa la suscripción (con o sin comprobante)
           tasks.push(this.activateSubscription(created.id));
 
           if (tasks.length > 0) {
@@ -357,7 +411,6 @@ export class Clients implements OnInit {
         error: (err) => console.error('Error registrando cliente:', err),
       });
     } else {
-      // Flujo de renovación para cliente existente
       const c = this.existingClient();
       if (!c) return;
 
@@ -369,7 +422,6 @@ export class Clients implements OnInit {
         tasks.push(this.http.post(`/api/clients/${c.id}/photo`, fdPhoto));
       }
 
-      // Activa la suscripción (con o sin comprobante)
       tasks.push(this.activateSubscription(c.id));
 
       if (tasks.length > 0) {
