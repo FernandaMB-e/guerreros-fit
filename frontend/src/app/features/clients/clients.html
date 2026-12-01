@@ -14,7 +14,7 @@
       (input)="searchTerm.set($any($event.target).value)">
   </div>
     
-    @if (membershipFilterLabel(); as label) {
+  @if (membershipFilterLabel(); as label) {
     <div class="filter-bar">
       <span class="filter-chip">
         Mostrando: <b>{{ label }}</b>
@@ -184,26 +184,44 @@
       <section class="card renewal-card">
         <h2 class="card-title">{{ isNew() ? 'INSCRIPCIÓN Y PAGO INICIAL' : 'RENOVAR SUSCRIPCIÓN' }}</h2>
 
-        <label for="comprobante-upload-ex" class="upload-zone clickable-zone" (dragover)="onDragOver($event)" (drop)="onDrop($event, 'proof')">
-          @if (proofFile()) {
-            <span class="file-loaded">📎 {{ proofFile()?.name }}</span>
-          } @else {
-            <span class="upload-text">Comprobante recibido por WhatsApp</span>
-          }
-          <input id="comprobante-upload-ex" type="file" hidden (change)="onFileSelected($event, 'proof')" accept="image/*">
+        <label class="cash-check">
+          <input
+            type="checkbox"
+            [checked]="isCashPayment()"
+            (change)="toggleCashPayment($any($event.target).checked)"
+          />
+          <span>Pago en efectivo (sin imagen de comprobante)</span>
         </label>
+
+        @if (!isCashPayment()) {
+          <label for="comprobante-upload-ex" class="upload-zone clickable-zone" (dragover)="onDragOver($event)" (drop)="onDrop($event, 'proof')">
+            @if (proofFile()) {
+              <span class="file-loaded">📎 {{ proofFile()?.name }}</span>
+            } @else {
+              <span class="upload-text">Comprobante recibido por WhatsApp</span>
+            }
+            <input id="comprobante-upload-ex" type="file" hidden (change)="onFileSelected($event, 'proof')" accept="image/*">
+          </label>
+        } @else {
+          <div class="cash-note">
+            Pago en efectivo: no es necesario subir comprobante.
+          </div>
+        }
 
         <div class="plan-selector">
           <p class="plan-subtitle">
             {{ isNew() ? 'Plan inicial del cliente' : 'Plan (se puede cambiar sin volver a registrar)' }}
           </p>
           <div class="plan-buttons">
-            <button type="button" [class.active]="selectedPlan() === 'Mensual'" (click)="selectPlan('Mensual')">
-              Mensual
-            </button>
-            <button type="button" [class.active]="selectedPlan() === '15 días'" (click)="selectPlan('15 días')">
-              15 días
-            </button>
+            @for (p of plansList(); track p.id) {
+              <button
+                type="button"
+                [class.active]="selectedPlan()?.id === p.id"
+                (click)="selectPlan(p)"
+              >
+                {{ p.name }}
+              </button>
+            }
           </div>
         </div>
 
@@ -212,13 +230,13 @@
         <button 
           type="button" 
           class="btn-primary w-100" 
-          [disabled]="isNew() ? form.invalid : !proofFile()"
+          [disabled]="isNew() ? (form.invalid || !selectedPlan()) : ((!proofFile() && !isCashPayment()) || !selectedPlan())"
           (click)="save()">
           {{ isNew() ? 'Registrar cliente y activar' : 'Activar suscripción' }}
         </button>
 
         <p class="helper-text">
-          {{ isNew() ? 'Llena los campos obligatorios para habilitar el botón.' : 'Si pagó 15 días, aquí mismo puede registrar la segunda quincena.' }}
+          {{ isNew() ? 'Llena los campos obligatorios para habilitar el botón.' : 'Elige el plan y sube el comprobante o marca pago en efectivo.' }}
         </p>
       </section>
 

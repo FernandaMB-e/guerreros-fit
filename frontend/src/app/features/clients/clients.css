@@ -106,6 +106,28 @@
   font-size: 0.95rem;
 }
 
+.cash-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #111;
+  cursor: pointer;
+}
+
+.cash-note {
+  padding: 16px;
+  border: 2px dashed #CFCBBF;
+  border-radius: 12px;
+  background-color: #FFFDF7;
+  color: #555;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 .upload-zone {
   display: flex;
   align-items: center;
@@ -122,8 +144,9 @@
 }
 
 .plan-buttons {
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   margin-top: 10px;
   margin-bottom: 20px;
 }
@@ -180,6 +203,7 @@
   background-color: #F5F3ED;
   border-color: #B8B3A5;
 }
+
 .btn-outline {
   font-weight: 700 !important;
   color: #111111;
@@ -197,6 +221,7 @@
   background-color: #FFF7DF;
   border-color: #E0A700;
 }
+
 .upload-zone * {
   pointer-events: none;
 }
@@ -206,7 +231,6 @@
 .tag-amber { background: #FEF3D8; color: #936000; padding: 4px 10px; border-radius: 6px; font-weight: bold; font-size: 0.8rem; }
 .tag-gray { background: #EFECE6; color: #555; padding: 4px 10px; border-radius: 6px; font-weight: bold; font-size: 0.8rem; }
 
-/* Títulos de sección estilo tipografía limpia */
 .card-title {
   font-size: 1.1rem;
   font-weight: 900;
@@ -220,7 +244,6 @@
   margin-top: 28px;
 }
 
-/* Filas de datos con separador inferior tenue */
 .form-group.row {
   display: flex;
   align-items: center;
@@ -245,27 +268,6 @@
   color: #111111;
 }
 
-/* Botón intuitivo para subir/cambiar foto con dedito */
-.btn-bold-photo {
-  display: inline-block;
-  padding: 8px 18px;
-  border: 1px solid #D5D2C8;
-  border-radius: 8px;
-  background-color: #FFFFFF;
-  color: #111111;
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer !important;
-  transition: all 0.15s ease-in-out;
-  text-align: center;
-}
-
-.btn-bold-photo:hover {
-  background-color: #F5F3ED;
-  border-color: #B8B3A5;
-}
-
-/* Historial de pagos */
 .history-list {
   display: flex;
   flex-direction: column;
@@ -304,14 +306,6 @@
   font-size: 0.85rem;
   padding: 8px 0;
 }
-
-/* Deducción interactiva para el comprobante de WhatsApp */
-.upload-zone,
-.upload-label-block,
-.clickable-zone {
-  cursor: pointer !important;
-}
-
 
 .filter-bar {
   display: flex;
