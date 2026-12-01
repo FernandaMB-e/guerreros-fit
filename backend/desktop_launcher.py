@@ -397,31 +397,6 @@ def show_windows_message(
 
     return 0
 
-
-# ==========================================
-# VENTANA DEL LANZADOR
-# ==========================================
-
-def show_launcher(app_url: str):
-
-    message = (
-        "Guerreros Fit esta funcionando correctamente.\n\n"
-        f"Direccion: {app_url}\n\n"
-        "La aplicacion esta abierta en tu navegador.\n\n"
-        "IMPORTANTE:\n"
-        "Mantén esta ventana abierta mientras utilizas "
-        "Guerreros Fit.\n\n"
-        "Al pulsar Aceptar se detendra el servidor "
-        "y se cerrara la aplicacion."
-    )
-
-    show_windows_message(
-        message,
-        APP_NAME,
-        0x40
-    )
-
-
 # ==========================================
 # DETENER SERVIDOR
 # ==========================================
@@ -459,69 +434,60 @@ def stop_server(server, server_thread):
 # FUNCION PRINCIPAL
 # ==========================================
 
+
 def main() -> int:
 
     data_dir = user_data_dir()
 
     server = None
-
     server_thread = None
+    stop_file = None
 
-    app_url = None
-
-    # --------------------------------------
-    # PREPARAR SISTEMA
-    # --------------------------------------
+    # ======================================
+    # INICIAR EL SISTEMA
+    # ======================================
 
     try:
 
         data_dir = configure_runtime()
 
-        logging.info(
-            "========================================"
-        )
+        # Archivo que permite solicitar el cierre
+        # desde el acceso directo de Windows.
 
-        logging.info(
-            "Iniciando %s",
-            APP_NAME
-        )
+        stop_file = data_dir / "stop.flag"
 
-        logging.info(
-            "Version ejecutable: %s",
-            getattr(sys, "frozen", False)
-        )
+        # Eliminar una solicitud de cierre anterior.
 
-        # Preparar base de datos.
+        try:
+            stop_file.unlink(missing_ok=True)
+        except OSError:
+            logging.warning("No se pudo limpiar stop.flag.")
+
+        logging.info("Iniciando Guerreros Fit.")
+
+        # Preparar SQLite y Alembic.
 
         initialize_database()
 
-        # Iniciar servidor.
+        # Iniciar FastAPI.
 
         server, server_thread, app_url = start_server()
 
     except Exception as error:
 
-        error_text = (
-            f"{type(error).__name__}: {error}"
+        error_text = f"{type(error).__name__}: {error}"
+
+        logging.exception(
+            "No se pudo iniciar Guerreros Fit."
         )
 
-        try:
-
-            logging.exception(
-                "No se pudo iniciar Guerreros Fit."
-            )
-
-            logging.shutdown()
-
-        except Exception:
-
-            pass
+        logging.shutdown()
 
         show_windows_message(
             (
                 "No se pudo iniciar Guerreros Fit.\n\n"
                 f"{error_text}\n\n"
-                "Consulta el registro del sistema en:\n\n"
+                "Consulta el registro en:\n"
                 f"{data_dir / 'logs' / 'guerreros-fit.log'}"
             ),
             APP_NAME,
@@ -530,43 +496,59 @@ def main() -> int:
 
         return 1
 
-    # --------------------------------------
-    # ABRIR INTERFAZ
-    # --------------------------------------
+    # ======================================
+    # ABRIR NAVEGADOR Y MANTENER SERVIDOR
+    # ======================================
 
     try:
 
-        logging.info(
-            "Abriendo navegador."
-        )
+        logging.info("Abriendo Guerreros Fit en el navegador.")
 
         browser_opened = webbrowser.open(
             app_url,
             new=2
         )
 
-        if not browser_opened:
+        if browser_opened:
+            logging.info("Navegador abierto correctamente.")
+        else:
+            logging.warning("No se pudo abrir el navegador automáticamente.")
 
-            logging.warning(
-                "No se pudo abrir el navegador automaticamente."
-            )
+        logging.info(
+            "Guerreros Fit está funcionando en %s",
+            app_url
+        )
 
-        # Mantener el servidor funcionando
-        # hasta que el usuario cierre la ventana.
+        # Mantener el proceso activo hasta que el usuario
+        # solicite cerrar Guerreros Fit.
 
-        show_launcher(app_url)
+        while server_thread.is_alive():
+
+            if stop_file.exists():
+
+                logging.info(
+                    "Se recibió una solicitud para cerrar Guerreros Fit."
+                )
+
+                try:
+                    stop_file.unlink(missing_ok=True)
+                except OSError:
+                    logging.warning("No se pudo eliminar stop.flag.")
+
+                break
+
+            server_thread.join(timeout=0.5)
 
     except Exception as error:
 
         logging.exception(
-            "Error al abrir la interfaz de Guerreros Fit."
+            "Error durante la ejecución de Guerreros Fit."
         )
 
         show_windows_message(
             (
-                "Ocurrio un error al abrir Guerreros Fit.\n\n"
-                f"{type(error).__name__}: {error}\n\n"
-                "Consulta el archivo de registros."
+                "Ocurrió un error en Guerreros Fit.\n\n"
+                f"{type(error).__name__}: {error}"
             ),
             APP_NAME,
             0x10
@@ -576,26 +558,19 @@ def main() -> int:
 
     finally:
 
-        # Garantizar el cierre del servidor.
+        # Cerrar FastAPI correctamente.
 
         stop_server(
             server,
             server_thread
         )
 
-    logging.info(
-        "Guerreros Fit se cerro correctamente."
-    )
+    logging.info("Guerreros Fit se cerró correctamente.")
 
     logging.shutdown()
 
     return 0
 
 
-# ==========================================
-# INICIO DEL PROGRAMA
-# ==========================================
-
 if __name__ == "__main__":
-
     raise SystemExit(main())

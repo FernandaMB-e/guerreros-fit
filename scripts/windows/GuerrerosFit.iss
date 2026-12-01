@@ -44,7 +44,7 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 [Files]
 
 Source: "..\..\dist\GuerrerosFit\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-
+Source: "..\..\scripts\windows\Cerrar-GuerrerosFit.bat"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 
@@ -52,6 +52,7 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
+Name: "{autoprograms}\Cerrar Guerreros Fit"; Filename: "{app}\Cerrar-GuerrerosFit.bat"
 
 [Run]
 
